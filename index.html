@@ -14,11 +14,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Our Year in Moments 🤍">
 <meta name="twitter:description" content="Something I made for you. Open it with the sound on 🎶">
-<!-- LINK PREVIEW IMAGE: WhatsApp needs the full web address of the picture. Upload preview.jpg beside index.html,
-     replace YOUR-DOMAIN with your real domain, and remove the two arrows around the next two lines.
-<meta property="og:image" content="https://YOUR-DOMAIN/preview.jpg">
+<meta property="og:image" content="https://santhoshbalaguru-dev.github.io/preview.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
--->
 <meta name="claude:search" content="A romantic New Year scroll story for a partner. A vertical timeline of shared memories shown as swipeable stacks of photos with a handwritten thought under each one, or as polaroids with a handwritten note, with tap-for-hearts, typed-out secret notes and a floating previous/next memory bar, plus a days-together counter, background music that starts when the moments begin and changes when she says yes, and a voice note and fireworks after she says yes, a letter she opens and a playful yes-or-no question where the No button runs away and she taps Yes several times to fill a heart. Soft white and lavender look with purple accents, drifting sparkles and a deep purple footer. Also called a love story website or anniversary timeline.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -317,6 +314,8 @@ h1 em { font-style: italic; color: var(--purple); background: linear-gradient(90
 .footer__heartbtn { appearance: none; border: 0; background: none; padding: 1rem; margin: -.5rem; cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
 .footer__heart { width: 2.6rem; height: 2.6rem; fill: #E9DDFB; filter: drop-shadow(0 0 14px rgba(200,169,240,.9)); animation: beat 2.4s ease-in-out infinite; display: block; }
 @keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.18); } 24% { transform: scale(1); } 36% { transform: scale(1.12); } 50% { transform: scale(1); } }
+.footer__heartbtn.is-tapped .footer__heart { animation: tapped 0.5s ease-out; }
+@keyframes tapped { 0% { transform: scale(1); } 30% { transform: scale(0.82); } 65% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .footer__years { display: flex; align-items: center; gap: .8rem; width: 100%; max-width: 18rem; color: var(--light); font-size: .8rem; letter-spacing: .22em; }
 .footer__years::before, .footer__years::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, rgba(200,169,240,.7)); }
 .footer__years::after { transform: scaleX(-1); }
@@ -486,9 +485,9 @@ const CONFIG = {
     storyVolume: 0.5,          // volume of the story song
     letterVolume: 0.3,         // volume of the first letter song (softer, so the letter is easy to read with it)
     letter2Volume: 0.3,        // volume of the second letter song
-    yesVolume: 0.5,            // volume of the Yes song from the moment she taps Yes
+    yesVolume: 0.4,            // volume of the Yes song from the moment she taps Yes
     yesVolumeAfterVoice: 0.4,  // volume of the Yes song after the voice note has played (0 is silent, 1 is full)
-    voiceDuck: 0.18            // how loud the Yes song is while the voice note plays, as a share of its volume (0.18 = very quiet, 1 = no lowering)
+    voiceDuck: 0.17            // how loud the Yes song is while the voice note plays, as a share of its volume (0.18 = very quiet, 1 = no lowering)
   },
   voiceVolume: 1,                                  // volume of the voice note: 0 is silent, 1 is full (iPhones ignore this and use the phone volume)
   voiceNote: "audio/voice-note.mp3",               // a voice note she can play after she says yes, for example "audio/voice-note.mp3"
@@ -777,6 +776,20 @@ const CONFIG = {
   const Show = (() => {
     const screen = Fireworks($("show"), { colors: ["#684399", "#9B72CF", "#C8A9F0", "#35204F"], glow: false });
     return { finale() { if (!reduce) { screen.volley(9, 0.5); } } };
+  })();
+
+  /* after Yes, the footer heart gets tapped now and then by itself, at random moments, while the footer is on screen */
+  const FooterHeart = (() => {
+    let running = false;
+    const tap = () => {
+      const btn = $("footHeart"), r = btn.getBoundingClientRect();
+      if (!document.hidden && r.bottom > 0 && r.top < window.innerHeight) {
+        btn.classList.remove("is-tapped"); void btn.offsetWidth; btn.classList.add("is-tapped");
+        Hearts.sparkle(btn);
+      }
+    };
+    const next = () => setTimeout(() => { tap(); next(); }, 1200 + Math.random() * 3300);
+    return { start() { if (!running && !reduce) { running = true; next(); } } };
   })();
 
   /* ---------- header and counters ---------- */
@@ -1445,7 +1458,7 @@ const CONFIG = {
         window.scrollTo({ top: Math.max(0, top - 24), behavior: scrollBehavior });
       };
       landOnAnswer(); setTimeout(landOnAnswer, 450);
-      Hearts.celebrate(); Show.finale(); Music.yes(); Voice.show(); buzz([30, 40, 30]);
+      Hearts.celebrate(); Show.finale(); FooterHeart.start(); Music.yes(); Voice.show(); buzz([30, 40, 30]);
     };
 
     const answer = () => {
