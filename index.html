@@ -1430,7 +1430,13 @@ const CONFIG = {
         link.hidden = false;
       }
       $("answer").classList.add("is-shown");
-      $("answer").scrollIntoView({ behavior: scrollBehavior, block: "center" });
+      /* put the answer at the top of the screen so the letter above it is out of sight; measured from the layout, because the answer is still fading in */
+      const landOnAnswer = () => {
+        let el = $("answer"), top = 0;
+        while (el) { top += el.offsetTop; el = el.offsetParent; }
+        window.scrollTo({ top: Math.max(0, top - 24), behavior: scrollBehavior });
+      };
+      landOnAnswer(); setTimeout(landOnAnswer, 450);
       Hearts.celebrate(); Show.finale(); Music.yes(); Voice.show(); buzz([30, 40, 30]);
     };
 
