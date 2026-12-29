@@ -121,7 +121,7 @@ h1 { font-size: clamp(3.2rem, 16vw, 5.6rem); line-height: 0.96; margin-bottom: v
 h1 em { font-style: italic; color: var(--purple); background: linear-gradient(90deg, var(--deep), var(--purple)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .lede { color: var(--muted); max-width: 26rem; margin: 0 0 var(--s-4); font-size: 1.05rem; }
 .hero .chips { margin-bottom: var(--s-4); }
-.together { scroll-margin-top: 4.5rem; }
+.together { scroll-margin-top: 0; }
 .together .stats { grid-template-columns: repeat(3, 1fr); }
 .together .stat b { color: var(--deep); }
 .together .stat--wide { grid-column: 1 / -1; }
@@ -129,7 +129,7 @@ h1 em { font-style: italic; color: var(--purple); background: linear-gradient(90
 .since { text-align: center; font-family: var(--hand); font-size: 1.35rem; color: var(--deep); margin: var(--s-1) 0 var(--s-6); }
 
 /* ---------- 6. Timeline ---------- */
-.timeline { position: relative; display: grid; gap: 3.25rem; padding: 0 0 0 1.9rem; margin: 0 0 var(--s-7) 0.7rem; list-style: none; }
+.timeline { position: relative; display: grid; gap: 4.25rem; padding: 0 0 0 1.9rem; margin: 0 0 var(--s-7) 0.7rem; list-style: none; }
 .timeline::before { content: ""; position: absolute; left: 5px; top: 0.5rem; bottom: 0.5rem; width: 2px; background: linear-gradient(var(--light), var(--purple), var(--light)); opacity: 0.5; border-radius: 2px; }
 .memory { position: relative; min-width: 0; scroll-margin-top: 4rem; transition: opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease); }
 .memory.is-pending { opacity: 0; transform: translateY(28px); }
@@ -204,7 +204,10 @@ h1 em { font-style: italic; color: var(--purple); background: linear-gradient(90
   display: flex; align-items: center; gap: var(--s-1); padding: 0.3rem; max-width: calc(100% - 32px);
   background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border: 1px solid var(--line); border-radius: var(--r-pill); box-shadow: 0 10px 30px rgba(53, 32, 79, 0.2);
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
+/* while the page is moving the bar steps out of the way, and returns when she stops */
+.pill.is-moving { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
 .pill button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--panel); cursor: pointer; font-size: 1.25rem; }
 .pill button:disabled { opacity: 0.35; cursor: default; }
 .pill span { padding: 0 var(--s-2); font-size: 0.9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -361,6 +364,7 @@ h1 em { font-style: italic; color: var(--purple); background: linear-gradient(90
   <aside class="guide" aria-labelledby="guideTitle">
       <h3 class="guide__title" id="guideTitle">Instructions for Madam</h3>
       <ul>
+        <li><b>Mela irukkura speaker button</b> la music on/off Pannikalaam venumnaa 🎶</li>
         <li><b>Left la swipe</b> panna next photo ku pogum</li>
         <li><b>Right la swipe</b> panna previous photo ku varum</li>
         <li><b>Photo va click</b> panna like vizhum</li>
@@ -461,10 +465,10 @@ const CONFIG = {
   // Music: leave a path as "" to play nothing. Put mp3 files in an audio folder, for example "audio/story.mp3".
   music: {
     story: "audio/FirstSight.mp3",                 // starts when she scrolls into the moments, and keeps playing
-    letter: "audio/Orey-Oru-1.mp3",                                    // optional: a song for the first part of the letter (the poem). It fades in when she opens the letter, e.g. "audio/letter.mp3". Leave "" to keep the story song
+    letter: "",                                    // optional: a song for the first part of the letter (the poem). It fades in when she opens the letter, e.g. "audio/letter.mp3". Leave "" to keep the story song
     letterLoop: false,                             // false: the first letter song plays once and then it is quiet. true: it repeats until the second part
-    letter2: "audio/FirstSight.mp3",                                   // optional: a song for the second part, after the divider (---). It fades in when she scrolls to that part, e.g. "audio/letter2.mp3". Leave "" to keep the first song
-    yes: "audio/Orey-Oru-2.mp3",                   // replaces the story song the moment she taps Yes
+    letter2: "",                                   // optional: a song for the second part, after the divider (---). It fades in when she scrolls to that part, e.g. "audio/letter2.mp3". Leave "" to keep the first song
+    yes: "audio/Kadhalaada.mp3",                   // replaces the story song the moment she taps Yes
     volume: 0.5,               // the general volume, used by any song that has no volume of its own. 0 is silent, 1 is full
     storyVolume: 0.5,          // volume of the story song
     letterVolume: 0.3,         // volume of the first letter song (softer, so the letter is easy to read with it)
@@ -778,7 +782,12 @@ const CONFIG = {
     const unlock = (firstVisit) => {
       document.body.classList.add("is-begun"); form.hidden = true;
       Music.begin();
-      if (firstVisit) { setTimeout(() => document.querySelector(".together").scrollIntoView({ behavior: scrollBehavior, block: "start" }), 60); }
+      if (firstVisit) { setTimeout(() => {
+        /* measure the layout position, not the on-screen one: the section is still sliding in, which would make the scroll overshoot */
+        let el = document.querySelector(".together"), top = 0;
+        while (el) { top += el.offsetTop; el = el.offsetParent; }
+        window.scrollTo({ top: Math.max(0, top - 14), behavior: scrollBehavior });
+      }, 60); }
     };
     const restore = () => {
       forgetUnlock();   /* clears anything an older version saved on her phone */
@@ -1321,7 +1330,7 @@ const CONFIG = {
   /* ---------- floating memory navigator ---------- */
   const Navigator = (() => {
     const pill = $("pill"), { list, cards } = Timeline;
-    let current = 0;
+    let current = 0, moveTimer = 0;
     const goTo = (i) => {
       const card = cards[Math.max(0, Math.min(cards.length - 1, i))];
       card.classList.remove("is-pending");
@@ -1337,6 +1346,7 @@ const CONFIG = {
         if (d < bestDist) { bestDist = d; best = i; }
       });
       current = best;
+      pill.classList.add("is-moving"); clearTimeout(moveTimer); moveTimer = setTimeout(() => pill.classList.remove("is-moving"), 220);
       cards.forEach((c, i) => c.classList.toggle("is-active", i === best));
       pill.hidden = !(box.top < vh * 0.2 && box.bottom > vh * 0.65);
       $("pText").textContent = `Moment ${best + 1} of ${cards.length}`;
