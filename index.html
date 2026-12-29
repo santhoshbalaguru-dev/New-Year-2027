@@ -773,16 +773,15 @@ const CONFIG = {
     let fingerprint = 2166136261;
     for (let i = 0; i < identity.length; i++) { fingerprint = Math.imul(fingerprint ^ identity.charCodeAt(i), 16777619); }
     const unlockKey = `new-year-story-unlocked-v1-${(fingerprint >>> 0).toString(16)}`;
-    const rememberUnlock = () => { try { localStorage.setItem(unlockKey, "1"); } catch (e) { /* storage unavailable: normal password gate remains */ } };
+    /* Nothing is remembered: she types the password every time she opens the page, so the music can always start. */
+    const forgetUnlock = () => { try { localStorage.removeItem(unlockKey); } catch (e) { /* storage unavailable */ } };
     const unlock = (firstVisit) => {
       document.body.classList.add("is-begun"); form.hidden = true;
       Music.begin();
       if (firstVisit) { setTimeout(() => document.querySelector(".together").scrollIntoView({ behavior: scrollBehavior, block: "start" }), 60); }
     };
     const restore = () => {
-      let remembered = false;
-      try { remembered = localStorage.getItem(unlockKey) === "1"; } catch (e) { /* storage unavailable */ }
-      if (remembered) { unlock(false); }
+      forgetUnlock();   /* clears anything an older version saved on her phone */
     };
     if (!secret) { input.hidden = true; msg.hidden = true; input.removeAttribute("placeholder"); }
     let misses = 0;
@@ -796,7 +795,6 @@ const CONFIG = {
         input.select();
         return;
       }
-      rememberUnlock();
       unlock(true);
     });
     const since = new Date(`${CONFIG.togetherSince}T00:00:00`);
