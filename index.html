@@ -461,8 +461,15 @@ const CONFIG = {
   // Music: leave a path as "" to play nothing. Put mp3 files in an audio folder, for example "audio/story.mp3".
   music: {
     story: "audio/FirstSight.mp3",                 // starts when she scrolls into the moments, and keeps playing
-    yes: "audio/Kadhalaada.mp3",                   // replaces the story song the moment she taps Yes
-    volume: 0.5                // 0 is silent, 1 is full
+    letter: "audio/Orey-Oru-1.mp3",                                    // optional: a song for the first part of the letter (the poem). It fades in when she opens the letter, e.g. "audio/letter.mp3". Leave "" to keep the story song
+    letterLoop: false,                             // false: the first letter song plays once and then it is quiet. true: it repeats until the second part
+    letter2: "audio/FirstSight.mp3",                                   // optional: a song for the second part, after the divider (---). It fades in when she scrolls to that part, e.g. "audio/letter2.mp3". Leave "" to keep the first song
+    yes: "audio/Orey-Oru-2.mp3",                   // replaces the story song the moment she taps Yes
+    volume: 0.5,               // the general volume, used by any song that has no volume of its own. 0 is silent, 1 is full
+    storyVolume: 0.5,          // volume of the story song
+    letterVolume: 0.3,         // volume of the first letter song (softer, so the letter is easy to read with it)
+    letter2Volume: 0.3,        // volume of the second letter song
+    yesVolume: 0.6             // volume of the Yes song
   },
   voiceNote: "audio/voice-note.mp3",               // a voice note she can play after she says yes, for example "audio/voice-note.mp3"
   // A letter about how you will take care of her. Leave paragraphs empty ([]) to hide the whole section. These lines are examples.
@@ -1099,7 +1106,18 @@ const CONFIG = {
     $("letterSheet").innerHTML = paras.map((t) => t.trim() === "---" ? `<div class="letter__rule" aria-hidden="true"><span>♡</span></div>` : `<p${/[\u0B80-\u0BFF]/.test(t) ? ' class="ta"' : ""}>${esc(t)}</p>`).join("") + (sign ? `<p class="letter__sign">${esc(sign)}</p>` : "");
     $("letterOpen").addEventListener("click", () => {
       $("letterOpen").setAttribute("aria-expanded", "true"); box.classList.add("is-open");
-      Hearts.sparkle($("letterOpen")); buzz(20);
+      Hearts.sparkle($("letterOpen")); buzz(20); Music.letter();
+      if ("IntersectionObserver" in window) {
+        /* she has read it and scrolled on: the letter song fades out and the page goes quiet until the Yes song */
+        /* the part after the divider has its own song: it starts when the divider reaches the middle of the screen */
+        const rule = box.querySelector(".letter__rule");
+        if (rule) {
+          let ticking = false;
+          const check = () => { ticking = false; Music.letterAt(rule.getBoundingClientRect().top < window.innerHeight * 0.5 ? 2 : 1); };
+          window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(check); } }, { passive: true });
+        }
+        new IntersectionObserver((es) => { es.forEach((en) => { if (!en.isIntersecting && en.boundingClientRect.bottom < 0) { Music.letterEnd(); } }); }).observe(box);
+      }
       setTimeout(() => $("letterSheet").scrollIntoView({ behavior: scrollBehavior, block: "nearest" }), 150);
     });
   })();
@@ -1108,10 +1126,13 @@ const CONFIG = {
   /* Browsers only allow sound after a tap, so it starts on her first tap (the Begin button, the music button, or anywhere).
      Silent at the top. The story song starts when she scrolls into the moments; the yes song replaces it when she taps Yes. */
   const Music = (() => {
-    const cfg = CONFIG.music || {}, storySong = cfg.story || "", yesSong = cfg.yes || "", level = typeof cfg.volume === "number" ? cfg.volume : 0.5;
-    const has = Boolean(storySong || yesSong);
+    const cfg = CONFIG.music || {}, storySong = cfg.story || "", yesSong = cfg.yes || "", letterSong = cfg.letter || "", letterSong2 = cfg.letter2 || "", level = typeof cfg.volume === "number" ? cfg.volume : 0.5;
+    /* each song can have its own volume; a song without one uses the general volume */
+    const vol = (v) => (typeof v === "number" ? Math.max(0, Math.min(1, v)) : level);
+    const levels = { story: vol(cfg.storyVolume), letter: vol(cfg.letterVolume), letter2: vol(cfg.letter2Volume), yes: vol(cfg.yesVolume) };
+    const has = Boolean(storySong || yesSong || letterSong || letterSong2);
     const btn = $("music"), tracks = new Map(), storyEl = $("story");
-    let ctx = null, master = null, started = false, muted = false, current = null, wanted = "", ducked = false, reached = false, said = false;
+    let ctx = null, master = null, started = false, muted = false, current = null, wanted = "", ducked = false, reached = false, said = false, letterOpened = false, letterDone = false, letterPart = 1, letterEnded = false;
     let failed = "";
 
     const ensureContext = () => {
@@ -1123,16 +1144,18 @@ const CONFIG = {
     };
     const getTrack = (src) => {
       if (tracks.has(src)) { return tracks.get(src); }
-      const el = new Audio(); el.loop = true; el.preload = "auto"; el.src = src;
+      const el = new Audio(); const once = src === letterSong && src !== storySong && src !== yesSong && src !== letterSong2 && cfg.letterLoop !== true; el.loop = !once; el.preload = "auto"; el.src = src;
       const t = { src, el, gain: null };
       if (ensureContext()) {
         try { t.gain = ctx.createGain(); t.gain.gain.value = 0; ctx.createMediaElementSource(el).connect(t.gain); t.gain.connect(master); } catch (e) { t.gain = null; }
       }
       el.addEventListener("error", () => { if (current === src) { fail(src); } });
+      if (once) { el.addEventListener("ended", () => { letterEnded = true; update(); }); }   /* the first letter song plays once, then it is quiet */
       tracks.set(src, t);
       return t;
     };
-    const target = () => level * (ducked ? 0.18 : 1);
+    const levelOf = (src) => (said && src === yesSong ? levels.yes : letterOpened && letterPart === 2 && src === letterSong2 ? levels.letter2 : letterOpened && src === letterSong ? levels.letter : src === letterSong2 && src !== storySong ? levels.letter2 : src === yesSong && src !== storySong ? levels.yes : src === letterSong && src !== storySong ? levels.letter : levels.story);
+    const target = () => levelOf(current) * (ducked ? 0.18 : 1);
     const setLevel = (t, to, secs) => {
       if (t.gain && ctx) {
         const now = ctx.currentTime, g = t.gain.gain;
@@ -1189,7 +1212,7 @@ const CONFIG = {
       started = true;
       ensureContext(); if (ctx && ctx.state === "suspended") { ctx.resume().catch(() => {}); }
       refresh(); play(wanted);
-      if (!wanted) { disarm(); [storySong, yesSong].forEach(prime); }
+      if (!wanted) { disarm(); [storySong, letterSong, letterSong2, yesSong].forEach(prime); }
     };
     const setMuted = (m) => {
       muted = m; refresh();
@@ -1199,7 +1222,7 @@ const CONFIG = {
       } else { play(wanted); }
     };
     /* nothing above the moments; the story song once she reaches them (and it keeps going); the yes song after Yes */
-    const choose = () => (said && yesSong ? yesSong : (reached || said) ? storySong : "");
+    const choose = () => (said && yesSong ? yesSong : letterDone && (letterSong || letterSong2) ? "" : letterOpened && letterPart === 2 && (letterSong2 || letterSong) ? (letterSong2 || letterSong) : letterOpened && letterSong ? (letterEnded ? "" : letterSong) : (reached || said) ? storySong : "");
     const update = () => {
       if (!has || !document.body.classList.contains("is-begun")) { return; }
       if (!reached && storyEl.getBoundingClientRect().top < window.innerHeight * 0.55) { reached = true; if (!started) { start(); } }
@@ -1211,6 +1234,9 @@ const CONFIG = {
       }
     };
     const yes = () => { said = true; update(); };
+    const letter = () => { letterOpened = true; update(); };
+    const letterAt = (n) => { if (letterOpened && !letterDone && n > letterPart) { letterPart = n; update(); } };
+    const letterEnd = () => { if (letterOpened && (letterSong || letterSong2)) { letterDone = true; update(); } };
     /* Begin: the page is revealed and the first song starts right away */
     const begin = () => { reached = true; start(); update(); };
     /* the voice note turns the music down while it plays */
@@ -1227,7 +1253,7 @@ const CONFIG = {
         if (document.hidden) { ctx.suspend().catch(() => {}); } else if (started && !muted) { ctx.resume().catch(() => {}); }
       });
     }
-    return { start, update, duck, yes, begin };
+    return { start, update, duck, yes, letter, letterAt, letterEnd, begin };
   })();
 
   /* ---------- voice note ---------- */
