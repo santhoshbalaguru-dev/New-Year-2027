@@ -911,6 +911,9 @@ const CONFIG = {
         images[cur]?.load("high");
         for (let offset = 1; offset < Math.min(3, n); offset++) { images[(cur + offset) % n]?.load("low"); }
       };
+      /* as soon as the page opens, fetch the first photo and the last photo of every stack, so swiping either way is instant; the rest follow the near-the-screen rule below */
+      const warm = () => { images[0]?.load("low"); if (n > 1) { images[n - 1]?.load("low"); } };
+      if (CONFIG.preloadEnds !== false) { (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(warm); }
       if ("IntersectionObserver" in window) {
         const mediaObserver = new IntersectionObserver((entries) => {
           near = entries[0].isIntersecting;
