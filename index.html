@@ -14,8 +14,11 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Our Year in Moments 🤍">
 <meta name="twitter:description" content="Something I made for you. Open it with the sound on 🎶">
-<meta property="og:image" content="https://santhoshbalaguru-dev.github.io/preview.jpg">
+<!-- LINK PREVIEW IMAGE: WhatsApp needs the full web address of the picture. Upload preview.jpg beside index.html,
+     replace YOUR-DOMAIN with your real domain, and remove the two arrows around the next two lines.
+<meta property="og:image" content="https://YOUR-DOMAIN/preview.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+-->
 <meta name="claude:search" content="A romantic New Year scroll story for a partner. A vertical timeline of shared memories shown as swipeable stacks of photos with a handwritten thought under each one, or as polaroids with a handwritten note, with tap-for-hearts, typed-out secret notes and a floating previous/next memory bar, plus a days-together counter, background music that starts when the moments begin and changes when she says yes, and a voice note and fireworks after she says yes, a letter she opens and a playful yes-or-no question where the No button runs away and she taps Yes several times to fill a heart. Soft white and lavender look with purple accents, drifting sparkles and a deep purple footer. Also called a love story website or anniversary timeline.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -483,8 +486,11 @@ const CONFIG = {
     storyVolume: 0.5,          // volume of the story song
     letterVolume: 0.3,         // volume of the first letter song (softer, so the letter is easy to read with it)
     letter2Volume: 0.3,        // volume of the second letter song
-    yesVolume: 0.6             // volume of the Yes song
+    yesVolume: 0.5,            // volume of the Yes song from the moment she taps Yes
+    yesVolumeAfterVoice: 0.4,  // volume of the Yes song after the voice note has played (0 is silent, 1 is full)
+    voiceDuck: 0.18            // how loud the Yes song is while the voice note plays, as a share of its volume (0.18 = very quiet, 1 = no lowering)
   },
+  voiceVolume: 1,                                  // volume of the voice note: 0 is silent, 1 is full (iPhones ignore this and use the phone volume)
   voiceNote: "audio/voice-note.mp3",               // a voice note she can play after she says yes, for example "audio/voice-note.mp3"
   // A letter about how you will take care of her. Leave paragraphs empty ([]) to hide the whole section. These lines are examples.
   letter: {
@@ -1150,10 +1156,10 @@ const CONFIG = {
     const cfg = CONFIG.music || {}, storySong = cfg.story || "", yesSong = cfg.yes || "", letterSong = cfg.letter || "", letterSong2 = cfg.letter2 || "", level = typeof cfg.volume === "number" ? cfg.volume : 0.5;
     /* each song can have its own volume; a song without one uses the general volume */
     const vol = (v) => (typeof v === "number" ? Math.max(0, Math.min(1, v)) : level);
-    const levels = { story: vol(cfg.storyVolume), letter: vol(cfg.letterVolume), letter2: vol(cfg.letter2Volume), yes: vol(cfg.yesVolume) };
+    const levels = { story: vol(cfg.storyVolume), letter: vol(cfg.letterVolume), letter2: vol(cfg.letter2Volume), yes: vol(cfg.yesVolume), yesAfter: vol(typeof cfg.yesVolumeAfterVoice === "number" ? cfg.yesVolumeAfterVoice : cfg.yesVolume) };
     const has = Boolean(storySong || yesSong || letterSong || letterSong2);
     const btn = $("music"), tracks = new Map(), storyEl = $("story");
-    let ctx = null, master = null, started = false, muted = false, current = null, wanted = "", ducked = false, reached = false, said = false, letterOpened = false, letterDone = false, letterPart = 1, letterEnded = false;
+    let ctx = null, master = null, started = false, muted = false, current = null, wanted = "", ducked = false, reached = false, said = false, letterOpened = false, letterDone = false, letterPart = 1, letterEnded = false, voiceHeard = false;
     let failed = "";
 
     const ensureContext = () => {
@@ -1175,8 +1181,9 @@ const CONFIG = {
       tracks.set(src, t);
       return t;
     };
-    const levelOf = (src) => (said && src === yesSong ? levels.yes : letterOpened && letterPart === 2 && src === letterSong2 ? levels.letter2 : letterOpened && src === letterSong ? levels.letter : src === letterSong2 && src !== storySong ? levels.letter2 : src === yesSong && src !== storySong ? levels.yes : src === letterSong && src !== storySong ? levels.letter : levels.story);
-    const target = () => levelOf(current) * (ducked ? 0.18 : 1);
+    const levelOf = (src) => (said && src === yesSong ? (voiceHeard ? levels.yesAfter : levels.yes) : letterOpened && letterPart === 2 && src === letterSong2 ? levels.letter2 : letterOpened && src === letterSong ? levels.letter : src === letterSong2 && src !== storySong ? levels.letter2 : src === yesSong && src !== storySong ? levels.yes : src === letterSong && src !== storySong ? levels.letter : levels.story);
+    const duckBy = typeof cfg.voiceDuck === "number" ? Math.max(0, Math.min(1, cfg.voiceDuck)) : 0.18;
+    const target = () => levelOf(current) * (ducked ? duckBy : 1);
     const setLevel = (t, to, secs) => {
       if (t.gain && ctx) {
         const now = ctx.currentTime, g = t.gain.gain;
@@ -1261,7 +1268,7 @@ const CONFIG = {
     /* Begin: the page is revealed and the first song starts right away */
     const begin = () => { reached = true; start(); update(); };
     /* the voice note turns the music down while it plays */
-    const duck = (on) => { ducked = on; const t = current ? tracks.get(current) : null; if (t) { setLevel(t, target(), 0.6); } };
+    const duck = (on) => { if (!on && ducked) { voiceHeard = true; } ducked = on; const t = current ? tracks.get(current) : null; if (t) { setLevel(t, target(), 0.6); } };
 
     if (has) {
       btn.hidden = false; refresh();
@@ -1297,6 +1304,7 @@ const CONFIG = {
     const show = () => {
       if (!CONFIG.voiceNote || audio) { return; }
       audio = new Audio(CONFIG.voiceNote); audio.preload = "metadata";
+      if (typeof CONFIG.voiceVolume === "number") { audio.volume = Math.max(0, Math.min(1, CONFIG.voiceVolume)); }
       $("voiceTitle").textContent = "A voice note for you";
       for (let i = 0; i < 32; i++) {
         const b = document.createElement("span");
