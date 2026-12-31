@@ -480,7 +480,8 @@ const CONFIG = {
     letter: "",                                    // optional: a song for the first part of the letter (the poem). It fades in when she opens the letter, e.g. "audio/letter.mp3". Leave "" to keep the story song
     letterLoop: false,                             // false: the first letter song plays once and then it is quiet. true: it repeats until the second part
     letter2: "",                                   // optional: a song for the second part, after the divider (---). It fades in when she scrolls to that part, e.g. "audio/letter2.mp3". Leave "" to keep the first song
-    yes: "audio/Kadhalaada.mp3",                   // replaces the story song the moment she taps Yes
+    yes: "audio/Kadhalaada.mp3",                   // replaces the story song after she taps Yes (see yesDelay)
+    yesDelay: 1000,                                // how long after the answer appears the Yes song starts, in milliseconds (1000 = 1 second, 0 = at once)
     volume: 0.5,               // the general volume, used by any song that has no volume of its own. 0 is silent, 1 is full
     storyVolume: 0.5,          // volume of the story song
     letterVolume: 0.3,         // volume of the first letter song (softer, so the letter is easy to read with it)
@@ -1273,7 +1274,8 @@ const CONFIG = {
         play(wanted);
       }
     };
-    const yes = () => { said = true; update(); };
+    const yesDelay = typeof cfg.yesDelay === "number" ? Math.max(0, cfg.yesDelay) : 1000;
+    const yes = () => { setTimeout(() => { said = true; update(); }, yesDelay); };
     const letter = () => { letterOpened = true; update(); };
     const letterAt = (n) => { if (letterOpened && !letterDone && n > letterPart) { letterPart = n; update(); } };
     const letterEnd = () => { if (letterOpened && (letterSong || letterSong2)) { letterDone = true; update(); } };
